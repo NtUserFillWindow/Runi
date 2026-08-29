@@ -3,6 +3,7 @@
 #include <chrono>
 #include <filesystem>
 #include <map>
+#include <stop_token>
 #include <string>
 
 #include "runi/core/result.hpp"
@@ -27,12 +28,16 @@ struct ProcessResult {
 class IProcessRunner {
 public:
     virtual ~IProcessRunner() = default;
-    [[nodiscard]] virtual Result<ProcessResult> run(const ProcessRequest& request) const = 0;
+    [[nodiscard]] virtual Result<ProcessResult> run(
+        const ProcessRequest& request,
+        std::stop_token stop_token = {}) const = 0;
 };
 
 class ProcessRunner final : public IProcessRunner {
 public:
-    [[nodiscard]] Result<ProcessResult> run(const ProcessRequest& request) const override;
+    [[nodiscard]] Result<ProcessResult> run(
+        const ProcessRequest& request,
+        std::stop_token stop_token = {}) const override;
 };
 
 }  // namespace runi

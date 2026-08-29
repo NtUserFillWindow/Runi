@@ -53,11 +53,43 @@ std::string winhttp_message(DWORD code) {
 
 }  // namespace
 
+Result<HttpResponse> IHttpClient::post_stream(
+    const std::string& url,
+    const std::map<std::string, std::string, std::less<>>& headers,
+    std::string_view body,
+    std::chrono::milliseconds timeout,
+    const HttpStreamCallbacks& callbacks,
+    std::stop_token stop_token) const {
+    if (stop_token.stop_requested()) return Result<HttpResponse>::failure(make_error(
+        ErrorCategory::ModelTransport, "aborted", "HTTP operation was aborted."));
+    auto response = post(url, headers, body, timeout);
+    if (!response) return response;
+    if (callbacks.on_headers) {
+        auto announced = callbacks.on_headers(response.value().status, response.value().headers);
+        if (!announced) return Result<HttpResponse>::failure(announced.error());
+    }
+    if (callbacks.on_chunk && !response.value().body.empty()) {
+        auto consumed = callbacks.on_chunk(response.value().body);
+        if (!consumed) return Result<HttpResponse>::failure(consumed.error());
+    }
+    return response;
+}
+
 Result<HttpResponse> HttpClient::post(
     const std::string& url,
     const std::map<std::string, std::string, std::less<>>& headers,
     std::string_view body,
     std::chrono::milliseconds timeout) const {
+    return post_stream(url, headers, body, timeout, {}, {});
+}
+
+Result<HttpResponse> HttpClient::post_stream(
+    const std::string& url,
+    const std::map<std::string, std::string, std::less<>>& headers,
+    std::string_view body,
+    std::chrono::milliseconds timeout,
+    const HttpStreamCallbacks& callbacks,
+    std::stop_token stop_token) const {
 #ifdef _WIN32
     const auto wide_url = widen(url);
     URL_COMPONENTS parts{};
@@ -126,7 +158,13 @@ Result<HttpResponse> HttpClient::post(
             }
         }
     }
+    if (callbacks.on_headers) {
+        auto announced = callbacks.on_headers(response.status, response.headers);
+        if (!announced) return Result<HttpResponse>::failure(announced.error());
+    }
     while (true) {
+        if (stop_token.stop_requested()) return Result<HttpResponse>::failure(make_error(
+            ErrorCategory::ModelTransport, "aborted", "HTTP operation was aborted."));
         DWORD available = 0;
         if (!WinHttpQueryDataAvailable(request.get(), &available)) return Result<HttpResponse>::failure(make_error(
             ErrorCategory::ModelTransport, "http_read_failed", winhttp_message(GetLastError()), true));
@@ -136,10 +174,14 @@ Result<HttpResponse> HttpClient::post(
         if (!WinHttpReadData(request.get(), chunk.data(), available, &read)) return Result<HttpResponse>::failure(make_error(
             ErrorCategory::ModelTransport, "http_read_failed", winhttp_message(GetLastError()), true));
         response.body.append(chunk.data(), read);
+        if (callbacks.on_chunk && read > 0) {
+            auto consumed = callbacks.on_chunk(std::string_view(chunk.data(), read));
+            if (!consumed) return Result<HttpResponse>::failure(consumed.error());
+        }
     }
     return Result<HttpResponse>::success(std::move(response));
 #else
-    (void)url; (void)headers; (void)body; (void)timeout;
+    (void)url; (void)headers; (void)body; (void)timeout; (void)callbacks; (void)stop_token;
     return Result<HttpResponse>::failure(make_error(
         ErrorCategory::Configuration, "http_unavailable", "The bundled HTTP client currently requires Windows."));
 #endif

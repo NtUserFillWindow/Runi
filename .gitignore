@@ -6,9 +6,6 @@
 # Runi runtime state
 .runi/
 
-# Local documentation
-/docs/
-
 # CMake and build outputs
 build/
 out/
@@ -54,3 +51,16 @@ Desktop.ini
 
 # Temporary test workspaces
 contract-test-workspaces/
+
+# Local temporary files and diagnostics
+tmp/
+temp/
+*.log
+*.dmp
+
+# Local SQLite databases and sidecars
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
