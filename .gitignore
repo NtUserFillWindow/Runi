@@ -8,6 +8,7 @@
 
 # Local project documents
 /docs/
+/THIRD_PARTY_NOTICES.md
 
 # CMake and build outputs
 build/
