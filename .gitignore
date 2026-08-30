@@ -6,6 +6,9 @@
 # Runi runtime state
 .runi/
 
+# Local project documents
+/docs/
+
 # CMake and build outputs
 build/
 out/
