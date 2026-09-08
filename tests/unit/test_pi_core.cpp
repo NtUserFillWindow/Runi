@@ -158,7 +158,7 @@ void test_text_event_order() {
     });
     runi::agent::Agent agent(agent_options(provider));
     std::vector<std::string> events;
-    const auto subscription = agent.subscribe([&](const runi::agent::AgentEvent& event, std::stop_token) {
+    const auto subscription = agent.add_listener([&](const runi::agent::AgentEvent& event, std::stop_token) {
         events.push_back(runi::agent::event_name(event));
         return runi::Result<void>::success();
     });
@@ -193,7 +193,7 @@ void test_parallel_tools_preserve_transcript_order() {
     runi::agent::Agent agent(std::move(options));
     std::mutex capture_mutex;
     std::vector<std::string> completion_order;
-    const auto subscription = agent.subscribe([&](const runi::agent::AgentEvent& event, std::stop_token) {
+    const auto subscription = agent.add_listener([&](const runi::agent::AgentEvent& event, std::stop_token) {
         if (const auto* end = std::get_if<runi::agent::ToolExecutionEndEvent>(&event)) {
             std::lock_guard lock(capture_mutex);
             completion_order.push_back(end->tool_name);
@@ -259,7 +259,7 @@ void test_async_prompt_accepts_steering_and_reserves_busy_state() {
     auto provider = std::make_shared<BlockingProvider>();
     runi::agent::Agent agent(agent_options(provider));
     std::atomic_bool listener_finished{false};
-    const auto subscription = agent.subscribe([&](const runi::agent::AgentEvent& event, std::stop_token) {
+    const auto subscription = agent.add_listener([&](const runi::agent::AgentEvent& event, std::stop_token) {
         if (std::holds_alternative<runi::agent::AgentEndEvent>(event)) {
             std::this_thread::sleep_for(25ms);
             listener_finished.store(true);

@@ -160,8 +160,8 @@ public:
     void clear_all_queues();
     [[nodiscard]] bool has_queued_messages() const;
 
-    [[nodiscard]] std::size_t subscribe(EventListener listener);
-    void unsubscribe(std::size_t id);
+    [[nodiscard]] std::size_t add_listener(EventListener listener);
+    void remove_listener(std::size_t id);
 
     [[nodiscard]] AgentState state() const;
     void set_model(ai::ModelDescriptor model, std::shared_ptr<ai::IModelProvider> provider);

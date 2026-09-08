@@ -114,7 +114,7 @@ void test_agent_session_persistence_and_compaction(const std::filesystem::path& 
     options.resources.prompts.push_back({"hello", "", "expanded $ARGUMENTS", {}});
     runi::harness::AgentSession session(std::move(options));
     std::size_t ended_messages = 0;
-    const auto subscription = session.subscribe([&](const runi::agent::AgentEvent& event, std::stop_token) {
+    const auto subscription = session.add_listener([&](const runi::agent::AgentEvent& event, std::stop_token) {
         if (std::holds_alternative<runi::agent::MessageEndEvent>(event)) ++ended_messages;
         return runi::Result<void>::success();
     });

@@ -35,7 +35,11 @@ void AgentSession::rebuild_agent() {
     options.convert_to_llm = ai::default_convert_to_llm;
     options.stream_options = stream_options_;
     agent_ = std::make_unique<agent::Agent>(std::move(options));
-    internal_subscription_ = agent_->subscribe([this](const auto& event, std::stop_token token) {
+    subscribe_to_agent();
+}
+
+void AgentSession::subscribe_to_agent() {
+    internal_subscription_ = agent_->add_listener([this](const auto& event, std::stop_token token) {
         return handle_event(event, token);
     });
 }
@@ -174,14 +178,14 @@ Result<void> AgentSession::compact(std::optional<std::string> custom_instruction
     return Result<void>::success();
 }
 
-std::size_t AgentSession::subscribe(agent::EventListener listener) {
+std::size_t AgentSession::add_listener(agent::EventListener listener) {
     std::lock_guard lock(listener_mutex_);
     const auto id = next_listener_id_++;
     listeners_[id] = std::move(listener);
     return id;
 }
 
-void AgentSession::unsubscribe(std::size_t id) {
+void AgentSession::remove_listener(std::size_t id) {
     std::lock_guard lock(listener_mutex_);
     listeners_.erase(id);
 }

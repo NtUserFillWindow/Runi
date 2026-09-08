@@ -67,8 +67,8 @@ public:
     [[nodiscard]] Result<void> compact(std::optional<std::string> custom_instructions = std::nullopt);
     [[nodiscard]] Result<void> auto_compact_if_needed();
 
-    [[nodiscard]] std::size_t subscribe(agent::EventListener listener);
-    void unsubscribe(std::size_t id);
+    [[nodiscard]] std::size_t add_listener(agent::EventListener listener);
+    void remove_listener(std::size_t id);
 
     [[nodiscard]] agent::AgentState state() const;
     [[nodiscard]] SessionManager& session() noexcept;
@@ -79,6 +79,7 @@ public:
 
 private:
     void rebuild_agent();
+    void subscribe_to_agent();
     [[nodiscard]] Result<void> handle_event(const agent::AgentEvent& event, std::stop_token token);
 
     ai::ModelDescriptor model_;

@@ -708,14 +708,14 @@ bool Agent::has_queued_messages() const {
     return !impl_->steering_queue.empty() || !impl_->follow_up_queue.empty();
 }
 
-std::size_t Agent::subscribe(EventListener listener) {
+std::size_t Agent::add_listener(EventListener listener) {
     std::lock_guard lock(impl_->mutex);
     const auto id = impl_->next_listener_id++;
     impl_->listeners.emplace(id, std::move(listener));
     return id;
 }
 
-void Agent::unsubscribe(std::size_t id) {
+void Agent::remove_listener(std::size_t id) {
     std::lock_guard lock(impl_->mutex);
     impl_->listeners.erase(id);
 }

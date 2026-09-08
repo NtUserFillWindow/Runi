@@ -532,7 +532,7 @@ int tui_loop(
         application.controller().state().apply(agent::MessageStartEvent{message});
         application.controller().state().apply(agent::MessageEndEvent{message});
     }
-    const auto subscription = session.subscribe(
+    const auto subscription = session.add_listener(
         [&](const agent::AgentEvent& event, std::stop_token token) {
             return application.controller().post_agent_event(event, token);
         });
@@ -549,7 +549,7 @@ int tui_loop(
         session.abort();
         session.wait_for_idle();
     }
-    session.unsubscribe(subscription);
+    session.remove_listener(subscription);
     if (!result) {
         std::cerr << "Error: " << result.error().message << '\n';
         return EXIT_FAILURE;
@@ -662,7 +662,7 @@ int run(int argc, char** argv) {
         }
 
         if (args.mode == "rpc") {
-            const auto subscription = session.subscribe(output_listener(args.mode, args.verbose));
+            const auto subscription = session.add_listener(output_listener(args.mode, args.verbose));
             static_cast<void>(subscription);
             return rpc_loop(session);
         }
@@ -681,7 +681,7 @@ int run(int argc, char** argv) {
             std::cerr << "Warning: " << terminal.error().message << " Falling back to line mode.\n";
         }
 
-        const auto subscription = session.subscribe(output_listener(args.mode, args.verbose));
+        const auto subscription = session.add_listener(output_listener(args.mode, args.verbose));
         static_cast<void>(subscription);
         if (!initial_prompt.empty() || !images.empty()) {
             if (initial_prompt.empty()) initial_prompt = "Please analyze the attached files.";
