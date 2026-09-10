@@ -106,10 +106,10 @@ void test_agent_session_persistence_and_compaction(const std::filesystem::path& 
     auto created = runi::harness::SessionManager::create(root, root / "sessions", "agent-session");
     require(created.has_value(), created ? "" : created.error().message);
     auto provider = std::make_shared<runi::ai::FauxProvider>(std::vector{
-        assistant("first answer"), assistant("checkpoint summary"), assistant("second answer"),
+        assistant(std::string(4'000, 'a')), assistant("checkpoint summary"), assistant("second answer"),
     });
     runi::harness::AgentSessionOptions options(model(), provider, std::move(created.value()));
-    options.compaction_keep_messages = 1;
+    options.compaction_keep_tokens = 8;
     options.auto_compaction = false;
     options.resources.prompts.push_back({"hello", "", "expanded $ARGUMENTS", {}});
     runi::harness::AgentSession session(std::move(options));
@@ -129,11 +129,11 @@ void test_agent_session_persistence_and_compaction(const std::filesystem::path& 
     auto compacted = session.compact();
     require(compacted.has_value(), compacted ? "" : compacted.error().message);
     const auto compacted_context = session.session().build_context();
-    require(compacted_context.messages.size() == 2, "compaction should yield summary plus retained tail");
+    require(compacted_context.messages.size() == 2, "compaction should yield summary plus current user task");
     require(std::holds_alternative<runi::ai::CompactionSummaryMessage>(compacted_context.messages.front()),
         "compaction summary checkpoint missing");
-    require(runi::ai::message_text(compacted_context.messages.back()) == "first answer",
-        "compaction retained wrong tail message");
+    require(runi::ai::message_text(compacted_context.messages.back()) == "expanded world",
+        "compaction dropped the current user request");
 
     auto second = session.prompt("continue");
     require(second.has_value(), second ? "" : second.error().message);

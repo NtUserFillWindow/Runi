@@ -29,8 +29,14 @@ struct AgentSessionOptions {
     std::vector<agent::ToolPtr> tools;
     ai::ThinkingLevel thinking_level{ai::ThinkingLevel::Off};
     ai::StreamOptions stream_options;
+    // Output reserve and safety margin kept free of the context window.
     std::uint64_t compaction_reserve_tokens{16'384};
-    std::size_t compaction_keep_messages{6};
+    // Token budget for the verbatim recent zone.
+    std::uint64_t compaction_keep_tokens{8'192};
+    // Output budget for the compaction summary request.
+    std::uint64_t compaction_summary_tokens{2'048};
+    // Auto compaction triggers at min(ratio * window, window - reserve).
+    double compaction_threshold_ratio{0.85};
     bool auto_compaction{true};
 };
 
@@ -64,6 +70,9 @@ public:
         std::string summary);
     [[nodiscard]] Result<std::filesystem::path> clone_active_branch(
         std::optional<std::filesystem::path> target_dir = std::nullopt);
+    // The single compaction flow, shared by manual /compact and the automatic
+    // pre-request check. While the agent is running, the request is queued and
+    // executed at the next safe point instead of interrupting active work.
     [[nodiscard]] Result<void> compact(std::optional<std::string> custom_instructions = std::nullopt);
     [[nodiscard]] Result<void> auto_compact_if_needed();
 
@@ -81,6 +90,16 @@ private:
     void rebuild_agent();
     void subscribe_to_agent();
     [[nodiscard]] Result<void> handle_event(const agent::AgentEvent& event, std::stop_token token);
+    [[nodiscard]] Result<std::optional<std::vector<ai::AgentMessage>>> run_before_model_request(
+        const std::vector<ai::AgentMessage>& upcoming,
+        std::stop_token token);
+    [[nodiscard]] Result<std::optional<std::vector<ai::AgentMessage>>> context_guard_locked(
+        const std::vector<ai::AgentMessage>& upcoming,
+        std::stop_token token);
+    [[nodiscard]] Result<std::optional<std::vector<ai::AgentMessage>>> compact_internal(
+        const std::optional<std::string>& custom_instructions,
+        bool from_agent_thread,
+        std::stop_token stop_token);
 
     ai::ModelDescriptor model_;
     std::shared_ptr<ai::IModelProvider> provider_;
@@ -90,7 +109,9 @@ private:
     ai::ThinkingLevel thinking_level_{ai::ThinkingLevel::Off};
     ai::StreamOptions stream_options_;
     std::uint64_t compaction_reserve_tokens_{16'384};
-    std::size_t compaction_keep_messages_{6};
+    std::uint64_t compaction_keep_tokens_{8'192};
+    std::uint64_t compaction_summary_tokens_{2'048};
+    double compaction_threshold_ratio_{0.85};
     bool auto_compaction_{true};
     std::string system_prompt_;
     std::unique_ptr<agent::Agent> agent_;
@@ -99,6 +120,12 @@ private:
     mutable std::mutex listener_mutex_;
     std::map<std::size_t, agent::EventListener> listeners_;
     std::size_t next_listener_id_{1};
+
+    // Serializes compaction work and guards the pending request and the
+    // last-attempt marker.
+    std::mutex compaction_mutex_;
+    std::optional<std::string> pending_compaction_;
+    std::optional<std::string> last_compaction_leaf_;
 };
 
 }  // namespace runi::harness

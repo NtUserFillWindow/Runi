@@ -105,6 +105,20 @@ std::optional<std::string> provider_environment(
     return environment("RUNI_" + uppercase_environment_segment(provider) + "_" + std::string(suffix));
 }
 
+// RUNI_CONTEXT_WINDOW must be a positive integer token count; anything else
+// falls back to the default window.
+std::uint64_t resolve_context_window() {
+    const auto raw = environment("RUNI_CONTEXT_WINDOW");
+    if (!raw || raw->empty()) return 128'000;
+    std::uint64_t value = 0;
+    for (const char character : *raw) {
+        if (character < '0' || character > '9') return 128'000;
+        value = value * 10 + static_cast<std::uint64_t>(character - '0');
+        if (value > 1'000'000'000) return 128'000;
+    }
+    return value == 0 ? 128'000 : value;
+}
+
 }  // namespace
 
 void load_nearest_dotenv(const std::filesystem::path& start) {
@@ -149,8 +163,7 @@ StartupConfig resolve_startup_config(const StartupConfigInput& input) {
         : first_environment("RUNI_BASE_URL", "BASE_URL");
 
     auto provider = input.provider.value_or(
-        environment("PI_PROVIDER").value_or(
-            environment("RUNI_PROVIDER").value_or(configured_base_url ? "custom" : "google")));
+        environment("RUNI_PROVIDER").value_or(configured_base_url ? "custom" : "google"));
     if (!configured_base_url) {
         configured_base_url = provider == "ollama"
             ? provider_environment(provider, "HOST")
@@ -162,9 +175,8 @@ StartupConfig resolve_startup_config(const StartupConfigInput& input) {
     if (!configured_api_key) configured_api_key = provider_environment(provider, "API_KEY");
 
     auto model = input.model.value_or(
-        environment("PI_MODEL").value_or(
-            environment("RUNI_MODEL").value_or(
-                environment("MODEL_NAME").value_or(provider_environment(provider, "MODEL").value_or("")))));
+        environment("RUNI_MODEL").value_or(
+            environment("MODEL_NAME").value_or(provider_environment(provider, "MODEL").value_or(""))));
     if (const auto slash = model.find('/'); slash != std::string::npos) {
         provider = model.substr(0, slash);
         model.erase(0, slash + 1);
@@ -183,6 +195,7 @@ StartupConfig resolve_startup_config(const StartupConfigInput& input) {
         api_key,
         base_url,
         spec.protocol,
+        resolve_context_window(),
     };
 }
 

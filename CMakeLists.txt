@@ -8,11 +8,23 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(cmake/CompilerWarnings.cmake)
+option(RUNI_STATIC_LINK "Statically link MinGW runtimes and SQLite (Windows system DLLs remain dynamic)" ${MINGW})
 if(MINGW)
     get_filename_component(RUNI_COMPILER_BIN_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
     get_filename_component(RUNI_TOOLCHAIN_ROOT "${RUNI_COMPILER_BIN_DIR}" DIRECTORY)
-    find_path(SQLite3_INCLUDE_DIR NAMES sqlite3.h HINTS "${RUNI_TOOLCHAIN_ROOT}/include" NO_DEFAULT_PATH)
-    find_library(SQLite3_LIBRARY NAMES sqlite3 HINTS "${RUNI_TOOLCHAIN_ROOT}/lib" NO_DEFAULT_PATH)
+    # An explicit archive name is necessary: -static does not turn an already
+    # selected libsqlite3.dll.a import library into a static library. Replace
+    # cached FindSQLite3 results when switching toolchains or linkage modes.
+    if(RUNI_STATIC_LINK)
+        set(RUNI_SQLITE_ARCHIVE "${RUNI_TOOLCHAIN_ROOT}/lib/libsqlite3.a")
+    else()
+        set(RUNI_SQLITE_ARCHIVE "${RUNI_TOOLCHAIN_ROOT}/lib/libsqlite3.dll.a")
+    endif()
+    if(NOT EXISTS "${RUNI_TOOLCHAIN_ROOT}/include/sqlite3.h" OR NOT EXISTS "${RUNI_SQLITE_ARCHIVE}")
+        message(FATAL_ERROR "SQLite headers/archive missing from the selected UCRT64 toolchain: ${RUNI_SQLITE_ARCHIVE}")
+    endif()
+    set(SQLite3_INCLUDE_DIR "${RUNI_TOOLCHAIN_ROOT}/include" CACHE PATH "SQLite headers from selected toolchain" FORCE)
+    set(SQLite3_LIBRARY "${RUNI_SQLITE_ARCHIVE}" CACHE FILEPATH "SQLite archive matching linkage mode" FORCE)
 endif()
 find_package(SQLite3 REQUIRED)
 
@@ -34,6 +46,7 @@ add_library(runi_core STATIC
     src/core/time.cpp
     src/harness/agent_session.cpp
     src/harness/coding_tools.cpp
+    src/harness/compaction.cpp
     src/harness/resources.cpp
     src/harness/session.cpp
     src/model/http_client.cpp
@@ -62,8 +75,29 @@ endif()
 add_executable(runi apps/runi_cli/main.cpp)
 target_link_libraries(runi PRIVATE runi_core)
 runi_enable_warnings(runi)
-if(MINGW)
+if(MINGW AND RUNI_STATIC_LINK)
     target_link_options(runi PRIVATE -static -static-libgcc -static-libstdc++)
+endif()
+
+# compaction_v1 benchmark: fixture generation, scoring, boundary scenarios and
+# the online runner. Kept out of runi_core so production code stays untouched.
+add_library(runi_benchmark STATIC
+    src/benchmark/sha256.cpp
+    src/benchmark/compaction_fixture.cpp
+    src/benchmark/compaction_scorer.cpp
+    src/benchmark/compaction_boundary.cpp
+    src/benchmark/compaction_runner.cpp
+    src/benchmark/compaction_report.cpp
+)
+target_compile_features(runi_benchmark PUBLIC cxx_std_20)
+target_link_libraries(runi_benchmark PUBLIC runi_core)
+runi_enable_warnings(runi_benchmark)
+
+add_executable(runi_compaction_benchmark apps/runi_benchmark/main.cpp)
+target_link_libraries(runi_compaction_benchmark PRIVATE runi_benchmark)
+runi_enable_warnings(runi_compaction_benchmark)
+if(MINGW AND RUNI_STATIC_LINK)
+    target_link_options(runi_compaction_benchmark PRIVATE -static -static-libgcc -static-libstdc++)
 endif()
 
 include(CTest)
@@ -88,6 +122,8 @@ if(BUILD_TESTING AND RUNI_BUILD_TESTS)
         runi_tui_state_tests
         runi_tui_renderer_tests
         runi_startup_config_tests
+        runi_compaction_tests
+        runi_compaction_benchmark_tests
     )
     set(RUNI_TEST_SOURCES
         tests/unit/test_pi_core.cpp
@@ -109,6 +145,8 @@ if(BUILD_TESTING AND RUNI_BUILD_TESTS)
         tests/unit/test_tui_state.cpp
         tests/unit/test_tui_renderer.cpp
         tests/unit/test_startup_config.cpp
+        tests/unit/test_compaction.cpp
+        tests/unit/test_compaction_benchmark.cpp
     )
     list(LENGTH RUNI_TEST_TARGETS RUNI_TEST_COUNT)
     math(EXPR RUNI_TEST_LAST "${RUNI_TEST_COUNT} - 1")
@@ -118,10 +156,15 @@ if(BUILD_TESTING AND RUNI_BUILD_TESTS)
         add_executable(${TARGET_NAME} ${SOURCE_NAME})
         target_link_libraries(${TARGET_NAME} PRIVATE runi_core)
         runi_enable_warnings(${TARGET_NAME})
-        if(MINGW)
+        if(MINGW AND RUNI_STATIC_LINK)
             target_link_options(${TARGET_NAME} PRIVATE -static -static-libgcc -static-libstdc++)
         endif()
     endforeach()
+    # Benchmark tests exercise the benchmark library on top of runi_core.
+    target_link_libraries(runi_compaction_benchmark_tests PRIVATE runi_benchmark)
+    if(MINGW AND RUNI_STATIC_LINK)
+        target_link_options(runi_compaction_benchmark_tests PRIVATE -static -static-libgcc -static-libstdc++)
+    endif()
     add_test(NAME runi.pi_core COMMAND runi_pi_core_tests)
     add_test(NAME runi.session COMMAND runi_session_tests)
     add_test(NAME runi.coding_tools COMMAND runi_coding_tool_tests)
@@ -141,6 +184,8 @@ if(BUILD_TESTING AND RUNI_BUILD_TESTS)
     add_test(NAME runi.tui_state COMMAND runi_tui_state_tests)
     add_test(NAME runi.tui_renderer COMMAND runi_tui_renderer_tests)
     add_test(NAME runi.startup_config COMMAND runi_startup_config_tests)
+    add_test(NAME runi.compaction COMMAND runi_compaction_tests)
+    add_test(NAME runi.compaction_benchmark COMMAND runi_compaction_benchmark_tests)
     add_test(NAME runi.cli_help COMMAND runi --help)
     add_test(NAME runi.cli_version COMMAND runi --version)
 endif()

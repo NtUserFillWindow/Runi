@@ -25,9 +25,9 @@ void set_environment(std::string_view name, std::string_view value) {
 
 void clear_configuration_environment() {
     for (const auto* name : {
-             "PI_PROVIDER", "PI_MODEL", "RUNI_PROVIDER", "RUNI_MODEL", "RUNI_API_KEY", "RUNI_BASE_URL",
+             "RUNI_PROVIDER", "RUNI_MODEL", "RUNI_API_KEY", "RUNI_BASE_URL",
              "API_KEY", "BASE_URL", "MODEL_NAME", "GEMINI_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY",
-             "RUNI_DEEPSEEK_API_KEY", "RUNI_DEEPSEEK_API_BASE", "RUNI_DEEPSEEK_MODEL"}) {
+             "RUNI_DEEPSEEK_API_KEY", "RUNI_DEEPSEEK_API_BASE", "RUNI_DEEPSEEK_MODEL", "RUNI_CONTEXT_WINDOW"}) {
         set_environment(name, "");
     }
 }
@@ -90,6 +90,24 @@ void test_existing_provider_scoped_dotenv_contract() {
         "DeepSeek Anthropic-compatible Base URL did not select the Messages protocol");
 }
 
+void test_context_window_configuration() {
+    clear_configuration_environment();
+    require(runi::cli::resolve_startup_config().context_window == 128'000,
+        "context window must default to 128000 tokens");
+    set_environment("RUNI_CONTEXT_WINDOW", "2000000");
+    require(runi::cli::resolve_startup_config().context_window == 2'000'000,
+        "RUNI_CONTEXT_WINDOW was not applied");
+    set_environment("RUNI_CONTEXT_WINDOW", "not-a-number");
+    require(runi::cli::resolve_startup_config().context_window == 128'000,
+        "invalid RUNI_CONTEXT_WINDOW must fall back to the default");
+    set_environment("RUNI_CONTEXT_WINDOW", "0");
+    require(runi::cli::resolve_startup_config().context_window == 128'000,
+        "zero RUNI_CONTEXT_WINDOW must fall back to the default");
+    set_environment("RUNI_CONTEXT_WINDOW", "");
+    require(runi::cli::resolve_startup_config().context_window == 128'000,
+        "empty RUNI_CONTEXT_WINDOW must fall back to the default");
+}
+
 }  // namespace
 
 int main() {
@@ -97,6 +115,7 @@ int main() {
         test_three_value_dotenv_starts_custom_provider();
         test_canonical_names_and_cli_precedence();
         test_existing_provider_scoped_dotenv_contract();
+        test_context_window_configuration();
         clear_configuration_environment();
         std::cout << "startup config tests passed\n";
         return EXIT_SUCCESS;

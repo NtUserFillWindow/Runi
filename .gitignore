@@ -12,6 +12,7 @@
 
 # CMake and build outputs
 build/
+benchmarks/
 out/
 cmake-build-*/
 CMakeFiles/

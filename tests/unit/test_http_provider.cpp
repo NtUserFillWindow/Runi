@@ -191,6 +191,70 @@ void test_anthropic_thinking_and_tool_call() {
     require(response.value().usage.total_tokens == 27, "Anthropic usage parse mismatch");
 }
 
+void test_tool_result_request_grouping() {
+    for (const std::size_t count : {1U, 5U}) {
+        auto input = context();
+        runi::ai::AssistantMessage calls;
+        calls.stop_reason = runi::ai::StopReason::ToolUse;
+        for (std::size_t i = 0; i < count; ++i) {
+            calls.content.emplace_back(runi::ai::ToolCall{
+                "call-" + std::to_string(i), "read", {{"path", "file-" + std::to_string(i)}}});
+        }
+        input.messages.emplace_back(calls);
+        for (std::size_t i = 0; i < count; ++i) {
+            runi::ai::ToolResultMessage result;
+            result.tool_call_id = "call-" + std::to_string(i);
+            result.tool_name = "read";
+            result.content.emplace_back(runi::ai::TextContent{"result-" + std::to_string(i)});
+            result.is_error = i == count - 1;
+            input.messages.emplace_back(result);
+        }
+        // Ordinary user messages and a later tool round must keep their boundaries.
+        input.messages.emplace_back(runi::ai::UserMessage{{runi::ai::TextContent{"continue"}}, 0});
+        runi::ai::AssistantMessage next;
+        next.content.emplace_back(runi::ai::ToolCall{"next", "read", {}});
+        input.messages.emplace_back(next);
+        runi::ai::ToolResultMessage image;
+        image.tool_call_id = "next";
+        image.tool_name = "read";
+        image.content.emplace_back(runi::ai::ImageContent{"aGVsbG8=", "image/png"});
+        input.messages.emplace_back(image);
+
+        const auto request = runi::ai::anthropic_messages_request(
+            model("deepseek", "anthropic-messages"), input, {});
+        const auto& messages = request.at("messages").as_array();
+        require(messages.size() == 6, "Anthropic split one tool round across multiple user messages");
+        require(messages[1].at("content").as_array().size() == count, "tool calls changed");
+        require(messages[2].at("role").as_string() == "user", "tool results need user role");
+        const auto& results = messages[2].at("content").as_array();
+        require(results.size() == count, "next user message must contain every tool result");
+        for (std::size_t i = 0; i < count; ++i) {
+            require(results[i].at("type").as_string() == "tool_result" &&
+                results[i].at("tool_use_id").as_string() == "call-" + std::to_string(i),
+                "tool result ID/order changed");
+            require(results[i].at("content").as_array()[0].at("text").as_string() ==
+                "result-" + std::to_string(i), "tool result text changed");
+            require(results[i].at("is_error").as_bool() == (i == count - 1), "error flag changed");
+        }
+        require(messages[3].at("content").as_array()[0].at("text").as_string() == "continue",
+            "ordinary user message merged into tool results");
+        const auto& image_result = messages[5].at("content").as_array();
+        require(image_result.size() == 1 && image_result[0].at("tool_use_id").as_string() == "next",
+            "separate tool rounds merged");
+        require(image_result[0].at("content").as_array()[0].at("source").at("data").as_string() ==
+            "aGVsbG8=", "image result lost");
+
+        const auto openai = runi::ai::openai_chat_request(model("openai", "openai-completions"), input, {});
+        const auto& openai_messages = openai.at("messages").as_array();
+        require(openai_messages.size() == input.messages.size() + 1, "OpenAI tool messages were merged");
+        for (std::size_t i = 0; i < count; ++i) {
+            require(openai_messages[3 + i].at("role").as_string() == "tool" &&
+                openai_messages[3 + i].at("tool_call_id").as_string() == "call-" + std::to_string(i),
+                "OpenAI tool message format changed");
+        }
+    }
+}
+
 void test_provider_specific_compatibility_endpoints() {
     const auto response_body = runi::dump_json(runi::JsonValue::Object{
         {"choices", runi::JsonValue::Array{runi::JsonValue::Object{
@@ -315,6 +379,7 @@ int main() {
     try {
         test_openai_tool_call_and_retry();
         test_anthropic_thinking_and_tool_call();
+        test_tool_result_request_grouping();
         test_provider_specific_compatibility_endpoints();
         test_openai_true_sse_streaming();
         test_anthropic_true_sse_streaming();

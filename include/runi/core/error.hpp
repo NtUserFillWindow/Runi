@@ -19,6 +19,7 @@ enum class ErrorCategory {
     Timeout,
     Persistence,
     ResumeMismatch,
+    Cancelled,
     Internal,
 };
 

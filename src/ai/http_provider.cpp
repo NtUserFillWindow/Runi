@@ -302,7 +302,22 @@ JsonValue anthropic_messages_request(
     const Context& context,
     const StreamOptions& options) {
     JsonValue::Array messages;
-    for (const auto& message : context.messages) messages.push_back(anthropic_message(message));
+    bool previous_was_tool_result = false;
+    for (const auto& message : context.messages) {
+        auto encoded = anthropic_message(message);
+        const bool is_tool_result = std::holds_alternative<ToolResultMessage>(message);
+        // Anthropic requires all results for a tool-call batch in the single
+        // user message immediately following the assistant's tool_use blocks.
+        if (is_tool_result && previous_was_tool_result) {
+            auto& content = messages.back()["content"].as_array();
+            for (auto& block : encoded["content"].as_array()) {
+                content.push_back(std::move(block));
+            }
+        } else {
+            messages.push_back(std::move(encoded));
+        }
+        previous_was_tool_result = is_tool_result;
+    }
     JsonValue::Object request{
         {"model", model.id}, {"max_tokens", model.max_tokens},
         {"messages", std::move(messages)}, {"stream", true},

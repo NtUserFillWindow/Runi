@@ -23,16 +23,29 @@ enum class QueueMode {
 };
 
 struct AgentStartEvent {};
-struct AgentEndEvent { std::vector<ai::AgentMessage> messages; };
+struct AgentEndEvent { 
+    std::vector<ai::AgentMessage> messages; 
+};
 struct TurnStartEvent {};
 struct TurnEndEvent {
     ai::AssistantMessage message;
     std::vector<ai::ToolResultMessage> tool_results;
 };
-struct MessageStartEvent { ai::AgentMessage message; };
-struct MessageUpdateEvent { ai::AssistantMessage message; ai::AssistantDelta delta; };
-struct MessageEndEvent { ai::AgentMessage message; };
-struct ToolExecutionStartEvent { std::string tool_call_id; std::string tool_name; JsonValue::Object arguments; };
+struct MessageStartEvent { 
+    ai::AgentMessage message; 
+};
+struct MessageUpdateEvent { 
+    ai::AssistantMessage message; 
+    ai::AssistantDelta delta; 
+};
+struct MessageEndEvent { 
+    ai::AgentMessage message; 
+};
+struct ToolExecutionStartEvent { 
+    std::string tool_call_id; 
+    std::string tool_name; 
+    JsonValue::Object arguments; 
+};
 struct ToolExecutionUpdateEvent {
     std::string tool_call_id;
     std::string tool_name;
@@ -95,6 +108,8 @@ struct TurnResultContext {
 using ConvertToLlm = std::function<std::vector<ai::LlmMessage>(const std::vector<ai::AgentMessage>&)>;
 using TransformContext = std::function<std::vector<ai::AgentMessage>(
     const std::vector<ai::AgentMessage>&, std::stop_token)>;
+using BeforeModelRequest = std::function<Result<std::optional<std::vector<ai::AgentMessage>>>(
+    const std::vector<ai::AgentMessage>&, std::stop_token)>;
 using BeforeToolCall = std::function<Result<BeforeToolCallResult>(
     const BeforeToolCallContext&, std::stop_token)>;
 using AfterToolCall = std::function<Result<AfterToolCallResult>(
@@ -114,6 +129,7 @@ struct AgentOptions {
     QueueMode follow_up_mode{QueueMode::OneAtATime};
     ConvertToLlm convert_to_llm;
     TransformContext transform_context;
+    BeforeModelRequest before_model_request;
     BeforeToolCall before_tool_call;
     AfterToolCall after_tool_call;
     ShouldStopAfterTurn should_stop_after_turn;
@@ -168,6 +184,10 @@ public:
     void set_thinking_level(ai::ThinkingLevel level);
     void set_tools(std::vector<ToolPtr> tools);
     void set_tool_execution(ToolExecutionMode mode);
+    // Replaces the active message list in place. Safe when called from the
+    // agent's own run thread at a before_model_request safe point, or from any
+    // thread while the agent is idle.
+    void replace_messages(std::vector<ai::AgentMessage> messages);
 
 private:
     class PendingMessageQueue;

@@ -599,15 +599,15 @@ int run(int argc, char** argv) {
             model_name, model_name,
             startup.protocol == ai::HttpProviderProtocol::AnthropicMessages ? "anthropic-messages" : "openai-chat",
             provider_name, startup.base_url, thinking != ai::ThinkingLevel::Off, true, true,
-            128'000, 8'192, {},
+            startup.context_window, 8'192, {},
         };
 
-        auto agent_dir = environment("PI_CODING_AGENT_DIR").has_value()
-            ? std::filesystem::path(*environment("PI_CODING_AGENT_DIR"))
+        auto agent_dir = environment("RUNI_CODING_AGENT_DIR").has_value()
+            ? std::filesystem::path(*environment("RUNI_CODING_AGENT_DIR"))
             : args.cwd / ".runi" / "agent";
         auto session_directory = args.session_dir.value_or(
-            environment("PI_CODING_AGENT_SESSION_DIR").has_value()
-                ? std::filesystem::path(*environment("PI_CODING_AGENT_SESSION_DIR"))
+            environment("RUNI_CODING_AGENT_SESSION_DIR").has_value()
+                ? std::filesystem::path(*environment("RUNI_CODING_AGENT_SESSION_DIR"))
                 : harness::default_session_dir(args.cwd, agent_dir));
         auto session_result = select_session(args, session_directory);
         if (!session_result) {

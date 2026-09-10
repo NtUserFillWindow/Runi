@@ -17,6 +17,7 @@ std::string_view to_string(ErrorCategory category) noexcept {
         case ErrorCategory::Timeout: return "timeout";
         case ErrorCategory::Persistence: return "persistence";
         case ErrorCategory::ResumeMismatch: return "resume_mismatch";
+        case ErrorCategory::Cancelled: return "cancelled";
         case ErrorCategory::Internal: return "internal";
     }
     return "internal";

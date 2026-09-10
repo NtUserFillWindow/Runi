@@ -83,7 +83,10 @@ void test_file_tools(const std::filesystem::path& root) {
 void test_search_and_shell_tools(const std::filesystem::path& root) {
     auto options = tool_options(root);
     options.session_id = "session-fixture";
+    options.session_file = root / "session.jsonl";
     options.provider = "faux";
+    options.model = "model-fixture";
+    options.reasoning_level = "high";
     auto write = runi::harness::create_write_tool(options);
     require(call(write, {{"path", "a.cpp"}, {"content", "needle one\nplain"}}), "a.cpp write failed");
     require(call(write, {{"path", "sub/b.cpp"}, {"content", "plain\nneedle two"}}), "b.cpp write failed");
@@ -106,10 +109,11 @@ void test_search_and_shell_tools(const std::filesystem::path& root) {
     require(text(shell.value()).find("shell-ok") != std::string::npos, "shell output missing");
 #ifdef _WIN32
     auto environment = call(runi::harness::create_bash_tool(options),
-        {{"command", "echo %PI_SESSION_ID%:%PI_PROVIDER%"}, {"timeout", 5}});
+        {{"command", "echo %RUNI_SESSION_ID%:%RUNI_PROVIDER%:%RUNI_MODEL%:%RUNI_REASONING_LEVEL% & echo %RUNI_SESSION_FILE%"}, {"timeout", 5}});
     require(environment.has_value() &&
-            text(environment.value()).find("session-fixture:faux") != std::string::npos,
-        "shell did not receive inherited PI session environment");
+            text(environment.value()).find("session-fixture:faux:model-fixture:high") != std::string::npos &&
+            text(environment.value()).find(options.session_file->string()) != std::string::npos,
+        "shell did not receive inherited RUNI session environment");
 #endif
 }
 

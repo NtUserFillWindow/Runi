@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -21,6 +22,8 @@ struct StartupConfig {
     std::string api_key;
     std::string base_url;
     ai::HttpProviderProtocol protocol{ai::HttpProviderProtocol::OpenAIChatCompletions};
+    // Model context window in tokens; drives compaction thresholds.
+    std::uint64_t context_window{128'000};
 };
 
 // Loads the first .env found from `start` toward the filesystem root. Existing

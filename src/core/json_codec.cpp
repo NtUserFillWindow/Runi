@@ -10,6 +10,8 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "runi/core/utf8.hpp"
+
 namespace runi {
 namespace {
 
@@ -247,32 +249,36 @@ void append_escaped(std::string& output, std::string_view value, bool ensure_asc
             case '\r': output += "\\r"; ++index; break;
             case '\t': output += "\\t"; ++index; break;
             default:
-                if (character < 0x20U) { output += "\\u00"; output.push_back(hex[character >> 4U]); output.push_back(hex[character & 0x0fU]); ++index; }
-                else if (!ensure_ascii || character < 0x80U) { output.push_back(static_cast<char>(character)); ++index; }
-                else {
-                    std::uint32_t codepoint = 0xfffdU;
-                    std::size_t length = 1;
-                    if ((character & 0xe0U) == 0xc0U && index + 1 < value.size()) {
-                        codepoint = static_cast<std::uint32_t>(character & 0x1fU); length = 2;
-                    } else if ((character & 0xf0U) == 0xe0U && index + 2 < value.size()) {
-                        codepoint = static_cast<std::uint32_t>(character & 0x0fU); length = 3;
-                    } else if ((character & 0xf8U) == 0xf0U && index + 3 < value.size()) {
-                        codepoint = static_cast<std::uint32_t>(character & 0x07U); length = 4;
+                if (character < 0x20U) {
+                    output += "\\u00";
+                    output.push_back(hex[character >> 4U]);
+                    output.push_back(hex[character & 0x0fU]);
+                    ++index;
+                } else if (character < 0x80U) {
+                    output.push_back(static_cast<char>(character));
+                    ++index;
+                } else {
+                    const auto decoded = utf8::decode(value, index);
+                    if (decoded.length == 0) {
+                        // Invalid UTF-8 byte (e.g. GBK console or file
+                        // content): replace it so the emitted JSON stays
+                        // valid unicode no matter where the text came from.
+                        if (ensure_ascii) append_u16(0xfffdU);
+                        else output += "\xEF\xBF\xBD";
+                        ++index;
+                        break;
                     }
-                    bool valid = length > 1;
-                    for (std::size_t offset = 1; valid && offset < length; ++offset) {
-                        const auto continuation = static_cast<unsigned char>(value[index + offset]);
-                        if ((continuation & 0xc0U) != 0x80U) valid = false;
-                        else codepoint = (codepoint << 6U) | static_cast<std::uint32_t>(continuation & 0x3fU);
+                    if (ensure_ascii) {
+                        if (decoded.codepoint <= 0xffffU) append_u16(decoded.codepoint);
+                        else {
+                            const auto shifted = decoded.codepoint - 0x10000U;
+                            append_u16(0xd800U + (shifted >> 10U));
+                            append_u16(0xdc00U + (shifted & 0x3ffU));
+                        }
+                    } else {
+                        output.append(value.substr(index, decoded.length));
                     }
-                    if (!valid) { append_u16(0xfffdU); ++index; break; }
-                    index += length;
-                    if (codepoint <= 0xffffU) append_u16(codepoint);
-                    else {
-                        codepoint -= 0x10000U;
-                        append_u16(0xd800U + (codepoint >> 10U));
-                        append_u16(0xdc00U + (codepoint & 0x3ffU));
-                    }
+                    index += decoded.length;
                 }
         }
     }

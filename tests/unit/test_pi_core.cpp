@@ -299,6 +299,33 @@ void test_async_prompt_accepts_steering_and_reserves_busy_state() {
         "steering message was not injected into the next model context");
 }
 
+void test_json_output_is_always_valid_unicode() {
+    // GBK-encoded Chinese, a lone continuation byte, a truncated sequence,
+    // an overlong encoding, a UTF-8 encoded surrogate and a code point above
+    // U+10FFFF must never reach a provider as raw request-body bytes.
+    const std::string hostile =
+        "ok \xD6\xD0\xCE\xC4 \x80 \xE4\xB8 \xC0\xAF \xED\xA0\x80 \xF4\x90\x80\x80";
+    for (const bool ensure_ascii : {false, true}) {
+        const auto dumped = runi::dump_json(runi::JsonValue(hostile), -1, ensure_ascii);
+        require(runi::utf8::valid(dumped), "dump_json emitted invalid UTF-8");
+        auto parsed = runi::parse_json(dumped);
+        require(parsed.has_value(), "sanitized JSON no longer parses");
+        require(parsed.value().is_string() &&
+                parsed.value().as_string().find('\xD6') == std::string::npos,
+            "raw invalid bytes survived JSON serialization");
+    }
+    // Valid unicode passes through untouched and escapes exactly.
+    const std::string friendly = "\xE4\xB8\xAD\xE6\x96\x87 \xF0\x9F\x9A\x80";
+    const auto raw = runi::dump_json(runi::JsonValue(friendly), -1, false);
+    require(raw.find(friendly) != std::string::npos, "valid UTF-8 was mangled");
+    const auto escaped = runi::dump_json(runi::JsonValue(friendly), -1, true);
+    require(escaped.find("\\u4e2d") != std::string::npos, "ensure_ascii lost a CJK code point");
+    require(escaped.find("\\ud83d\\ude80") != std::string::npos, "ensure_ascii lost an astral code point");
+    auto reparsed = runi::parse_json(escaped);
+    require(reparsed.has_value() && reparsed.value().as_string() == friendly,
+        "escaped output does not round-trip to the original text");
+}
+
 }  // namespace
 
 int main() {
@@ -308,6 +335,7 @@ int main() {
         test_sequential_override_and_termination();
         test_message_round_trip();
         test_async_prompt_accepts_steering_and_reserves_busy_state();
+        test_json_output_is_always_valid_unicode();
         std::cout << "pi core tests passed\n";
         return EXIT_SUCCESS;
     } catch (const std::exception& error) {

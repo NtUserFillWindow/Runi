@@ -49,7 +49,19 @@ Large tool output is capped at 2,000 lines or 50 KiB to protect the model contex
 
 Windows 10/11, MSYS2 UCRT64 GCC with C++20 support, CMake 3.24+, Ninja, and SQLite3 development files from the same UCRT64 environment.
 
-When building from PowerShell, place the MSYS2 `ucrt64\bin` directory before other compiler directories on `PATH`. You can also run the commands below from an MSYS2 UCRT64 shell.
+On Windows, the `default` and `release` presets pin the UCRT64 compiler and Ninja through `cmake/WindowsUcrt64.cmake`, rather than choosing whichever compiler appears first on `PATH`. The defaults are `D:/software/msys2/ucrt64/bin/c++.exe` and `D:/software/CLion202414/bin/ninja/win/x64/ninja.exe`. For another installation, configure explicit paths:
+
+```powershell
+cmake --preset default -DRUNI_MSYS2_ROOT=C:/msys64 -DRUNI_NINJA_EXECUTABLE=C:/tools/ninja.exe
+```
+
+The same names can be supplied as environment variables on the first configure. Cached values take precedence afterward; use `-D` to change them. If switching the compiler installation, use a new build directory (for example, add `-B build/other-ucrt64`) to avoid mixing existing object files. Non-Windows hosts retain CMake's normal compiler selection.
+
+MinGW builds default to `RUNI_STATIC_LINK=ON`: SQLite uses `libsqlite3.a`, and the GCC/C++ runtimes are static. Windows system DLLs are still required. `-DRUNI_STATIC_LINK=OFF` explicitly selects the SQLite import library and requires the corresponding runtime DLLs. Existing SQLite cache entries are refreshed on configure to match this option.
+
+In VS Code, select the `default` configure preset, run **CMake: Configure**, then build. Close a running `build/default/runi.exe` (or stop its debugger) before relinking that file.
+
+When migrating a build directory configured before these toolchain presets, run `cmake --fresh --preset default` once so CMake loads the toolchain file. This resets configuration metadata, not source files.
 
 ### Debug build and tests
 

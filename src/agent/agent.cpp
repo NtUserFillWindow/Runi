@@ -93,6 +93,7 @@ struct Agent::Impl {
           follow_up_queue(options.follow_up_mode),
           convert_to_llm(std::move(options.convert_to_llm)),
           transform_context(std::move(options.transform_context)),
+          before_model_request(std::move(options.before_model_request)),
           before_tool_call(std::move(options.before_tool_call)),
           after_tool_call(std::move(options.after_tool_call)),
           should_stop_after_turn(std::move(options.should_stop_after_turn)),
@@ -133,6 +134,7 @@ struct Agent::Impl {
     PendingMessageQueue follow_up_queue;
     ConvertToLlm convert_to_llm;
     TransformContext transform_context;
+    BeforeModelRequest before_model_request;
     BeforeToolCall before_tool_call;
     AfterToolCall after_tool_call;
     ShouldStopAfterTurn should_stop_after_turn;
@@ -524,6 +526,19 @@ struct Agent::Impl {
                     }
                     pending.clear();
 
+                    // Safe point before every model request: the hook may
+                    // replace the active context (e.g. after compaction);
+                    // the loop copy and AgentState must stay in sync.
+                    if (before_model_request) {
+                        auto checked = before_model_request(context_messages, token);
+                        if (!checked) return Result<void>::failure(checked.error());
+                        if (checked.value()) {
+                            context_messages = std::move(*checked.value());
+                            std::lock_guard lock(mutex);
+                            state.messages = context_messages;
+                        }
+                    }
+
                     auto assistant = stream_assistant(context_messages, token);
                     if (!assistant) {
                         auto failed = failure_message(state.model, assistant.error().message, token.stop_requested());
@@ -747,6 +762,11 @@ void Agent::set_tools(std::vector<ToolPtr> tools) {
 void Agent::set_tool_execution(ToolExecutionMode mode) {
     std::lock_guard lock(impl_->mutex);
     impl_->tool_execution = mode;
+}
+
+void Agent::replace_messages(std::vector<ai::AgentMessage> messages) {
+    std::lock_guard lock(impl_->mutex);
+    impl_->state.messages = std::move(messages);
 }
 
 std::string event_name(const AgentEvent& event) {

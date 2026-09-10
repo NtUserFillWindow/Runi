@@ -40,4 +40,13 @@ public:
         std::stop_token stop_token = {}) const override;
 };
 
+#ifdef _WIN32
+// Normalizes captured process output: valid UTF-8 is returned unchanged;
+// otherwise the bytes are treated as text in the given console code page
+// (GBK on Chinese systems) and transcoded to UTF-8. Text that is invalid in
+// both encodings is returned unchanged so downstream JSON sanitization can
+// replace it.
+[[nodiscard]] std::string console_output_to_utf8(std::string raw, unsigned int codepage);
+#endif
+
 }  // namespace runi

@@ -8,6 +8,8 @@
 #include <thread>
 #include <vector>
 
+#include "runi/core/utf8.hpp"
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -80,6 +82,29 @@ std::vector<wchar_t> environment_block(
 #endif
 
 }  // namespace
+
+#ifdef _WIN32
+
+std::string console_output_to_utf8(std::string raw, unsigned int codepage) {
+    if (utf8::valid(raw) || codepage == 0 || raw.empty()) return raw;
+    const auto wide_size = MultiByteToWideChar(
+        static_cast<UINT>(codepage), MB_ERR_INVALID_CHARS,
+        raw.data(), static_cast<int>(raw.size()), nullptr, 0);
+    if (wide_size <= 0) return raw;
+    std::wstring wide(static_cast<std::size_t>(wide_size), L'\0');
+    MultiByteToWideChar(
+        static_cast<UINT>(codepage), MB_ERR_INVALID_CHARS,
+        raw.data(), static_cast<int>(raw.size()), wide.data(), wide_size);
+    const auto utf8_size = WideCharToMultiByte(
+        CP_UTF8, 0, wide.data(), wide_size, nullptr, 0, nullptr, nullptr);
+    if (utf8_size <= 0) return raw;
+    std::string utf8(static_cast<std::size_t>(utf8_size), '\0');
+    WideCharToMultiByte(
+        CP_UTF8, 0, wide.data(), wide_size, utf8.data(), utf8_size, nullptr, nullptr);
+    return utf8;
+}
+
+#endif
 
 Result<ProcessResult> ProcessRunner::run(
     const ProcessRequest& request,
@@ -208,8 +233,12 @@ Result<ProcessResult> ProcessRunner::run(
 
     ProcessResult result;
     result.exit_code = static_cast<int>(exit_code);
-    result.stdout_text = stdout_future.get();
-    result.stderr_text = stderr_future.get();
+    // Console children (cmd.exe, PowerShell) write localized text in the
+    // console code page, e.g. GBK on Chinese Windows; normalize it to UTF-8.
+    UINT console_codepage = GetConsoleOutputCP();
+    if (console_codepage == 0) console_codepage = GetOEMCP();
+    result.stdout_text = console_output_to_utf8(stdout_future.get(), console_codepage);
+    result.stderr_text = console_output_to_utf8(stderr_future.get(), console_codepage);
     result.timed_out = timed_out;
     if (aborted) return Result<ProcessResult>::failure(make_error(
         ErrorCategory::ToolExecution, "process_aborted", "Command was cancelled."));

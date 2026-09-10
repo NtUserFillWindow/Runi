@@ -10,6 +10,7 @@
       "name": "default",
       "displayName": "Runi default debug build",
       "generator": "Ninja",
+      "toolchainFile": "${sourceDir}/cmake/WindowsUcrt64.cmake",
       "binaryDir": "${sourceDir}/build/default",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",

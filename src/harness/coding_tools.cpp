@@ -615,11 +615,11 @@ public:
             request.timeout = std::chrono::seconds(static_cast<long long>(timeout->second.as_number()));
         }
         request.environment = options_.environment;
-        if (options_.session_id) request.environment["PI_SESSION_ID"] = *options_.session_id;
-        if (options_.session_file) request.environment["PI_SESSION_FILE"] = options_.session_file->string();
-        if (options_.provider) request.environment["PI_PROVIDER"] = *options_.provider;
-        if (options_.model) request.environment["PI_MODEL"] = *options_.model;
-        if (options_.reasoning_level) request.environment["PI_REASONING_LEVEL"] = *options_.reasoning_level;
+        if (options_.session_id) request.environment["RUNI_SESSION_ID"] = *options_.session_id;
+        if (options_.session_file) request.environment["RUNI_SESSION_FILE"] = options_.session_file->string();
+        if (options_.provider) request.environment["RUNI_PROVIDER"] = *options_.provider;
+        if (options_.model) request.environment["RUNI_MODEL"] = *options_.model;
+        if (options_.reasoning_level) request.environment["RUNI_REASONING_LEVEL"] = *options_.reasoning_level;
         ProcessRunner runner;
         auto process = runner.run(request, stop_token);
         if (!process) return Result<agent::ToolResult>::failure(process.error());

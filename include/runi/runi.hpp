@@ -14,6 +14,7 @@
 #include "runi/core/json_codec.hpp"
 #include "runi/core/json_value.hpp"
 #include "runi/core/result.hpp"
+#include "runi/core/utf8.hpp"
 #include "runi/harness/agent_session.hpp"
 #include "runi/harness/coding_tools.hpp"
 #include "runi/harness/resources.hpp"
